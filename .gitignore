@@ -1,0 +1,19 @@
+# Credentials
+.env
+
+# Downloaded/unpacked by setup.sh, plus leftovers from earlier experiments
+# (firefox-profile, usrbin, lib32, x11, ...)
+opt/
+
+# Run logs and per-node VPN state
+logs/
+
+# Third-party PDFs (NSCC, HPE); not ours to redistribute
+docs/*.pdf
+
+# Editor and OS clutter
+*.swp
+*~
+.DS_Store
+.vscode/
+.idea/
