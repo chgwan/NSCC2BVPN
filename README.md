@@ -7,6 +7,13 @@ machine where you **don't need to have sudo**
 - only programs you start through `vpn.sh` use the VPN; the rest of the
   machine and other users are unaffected
 
+**Tip: use a stable server as a relay.** If the VPN keeps dropping on your
+laptop, run it on a Linux server with a stable network connection instead,
+e.g. an internal workstation at NTU. The VPN then stays up on the server, and
+you ssh to NSCC through it from your laptop with
+[`ssh-jump.sh`](#ssh-jumpsh-log-in-from-your-laptop): no VPN client on the
+laptop, and no reconnecting when your Wi-Fi changes or the laptop sleeps.
+
 ## Contents
 
 - [NSCC2BVPN](#nscc2bvpn)
