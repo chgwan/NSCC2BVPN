@@ -3,10 +3,10 @@
 
 # Downloaded/unpacked by setup.sh, plus leftovers from earlier experiments
 # (firefox-profile, usrbin, lib32, x11, ...)
-opt/
+/opt
 
 # Run logs and per-node VPN state
-logs/
+/logs
 
 # Third-party PDFs (NSCC, HPE); not ours to redistribute
 docs/*.pdf
@@ -17,3 +17,6 @@ docs/*.pdf
 .DS_Store
 .vscode/
 .idea/
+
+# Git worktrees
+.worktrees/
