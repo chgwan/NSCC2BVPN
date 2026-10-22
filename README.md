@@ -18,6 +18,7 @@ machine where you **don't need to have sudo**
     - [`vpn.sh`: the VPN](#vpnsh-the-vpn)
     - [`aspire2b.sh`: ssh to ASPIRE2B](#aspire2bsh-ssh-to-aspire2b)
     - [Plain `ssh`, `scp` and `rsync`](#plain-ssh-scp-and-rsync)
+    - [`ssh-jump.sh`: log in from your laptop](#ssh-jumpsh-log-in-from-your-laptop)
   - [Troubleshooting](#troubleshooting)
   - [How it works](#how-it-works)
   - [Reference](#reference)
@@ -126,6 +127,34 @@ scp results.tar.gz aspire2b:~/
 rsync -av data/ aspire2b:~/data/
 ```
 
+### `ssh-jump.sh`: log in from your laptop
+
+> **Note:** keep your phone at hand. If the VPN on the workstation is down,
+> logging in from your laptop starts it, and you must approve the Duo push
+> before the login goes through.
+
+To ssh to NSCC from another machine (your laptop, say) through the machine
+running this repository, without logging in to it first, use `ssh-jump.sh`
+as the `ProxyCommand` in the **laptop's** `~/.ssh/config`. Replace
+`workstation` with how you ssh to the machine running this repository:
+
+```
+Host aspire2b
+    HostName aspire2b.nscc.sg
+    User <username>
+    ProxyCommand ssh workstation /path/to/NSCC2BVPN/ssh-jump.sh %h %p
+```
+
+Then `ssh aspire2b`, `scp` and `rsync` work directly from the laptop:
+
+- If the VPN is down, the first login brings it up (approve the Duo push),
+  then connects. If the VPN is up, it just connects.
+- Several logins at once share one Duo push.
+- It needs `USERNAME` and `PASSWORD` in `.env` on the workstation (see
+  [Saving your credentials](#saving-your-credentials)), since there is no
+  terminal there to type them in. The ssh password for ASPIRE2B is still
+  asked on the laptop as usual.
+
 ## Troubleshooting
 
 | Symptom | What to do |
@@ -134,6 +163,7 @@ rsync -av data/ aspire2b:~/data/
 | `The VPN is not up` | Run `./vpn.sh up` |
 | Login worked before but ssh now hangs or fails | The gateway ends sessions after a while; run `./vpn.sh down` then `./vpn.sh up` |
 | No Duo push arrives | Check your username and password; see the snx-rs log below |
+| `.env lacks USERNAME/PASSWORD` (from `ssh-jump.sh`) | Fill in `.env` on the workstation |
 | `setup.sh` fails at `dnf download` | `dnf-plugins-core` is missing; see [System packages](#system-packages) |
 | `namespace did not start` or `slirp4netns failed` | A [requirement](#requirements) is not met |
 
@@ -164,6 +194,7 @@ Rocky 9 next to it, used only by snx-rs.
 | `setup.sh` | One-time download of snx-rs and its dependencies into `./opt` |
 | `vpn.sh` | Bring the VPN up or down, or run a shell or command through it |
 | `aspire2b.sh` | ssh to ASPIRE2B or another NSCC host through the VPN |
+| `ssh-jump.sh` | ssh `ProxyCommand` for logging in from another machine through this one |
 | `env.example` | Template for `.env` (your credentials) |
 | `LICENSE` | MIT license |
 
@@ -191,7 +222,7 @@ missing on a minimal install are `nmap-ncat` and `dnf-plugins-core`.
 | Package | Provides | Used by | Tested version |
 |---|---|---|---|
 | bash | `bash` | all | 4.4.20-6.el8_10 |
-| util-linux | `unshare`, `nsenter`, `setsid`, `mount` | `vpn.sh`, `aspire2b.sh` | 2.32.1-48.el8_10 |
+| util-linux | `unshare`, `nsenter`, `setsid`, `mount`, `flock` | `vpn.sh`, `aspire2b.sh`, `ssh-jump.sh` | 2.32.1-48.el8_10 |
 | hostname | `hostname` | `vpn.sh` | 3.20-6.el8 |
 | iproute | `ip` | `vpn.sh` | 6.2.0-6.el8_10 |
 | nmap-ncat | `ncat` | `vpn.sh` | 7.92-1.el8 |
