@@ -2,8 +2,9 @@
 # Author: Chenguang WAN
 # Created: 2026-10-02
 #
-# Rootless NSCC VPN: snx-rs to vpn2.nscc.sg (CISCO_DUO_LDAP, SSL tunnel, split
-# routes), as in docs/ASPIRE2B-VPN-LINUX-v1.0.pdf, but inside a
+# Rootless NSCC VPN: snx-rs to vpn2.nscc.sg (CISCO_DUO_LDAP, IPsec over TCPT,
+# split routes), as in docs/ASPIRE2B-VPN-LINUX-v1.0.pdf but with IPsec instead
+# of its SSL tunnel (TUNNEL_TYPE=ssl for that), and inside a
 # user+net+mount+pid namespace instead of with sudo. slirp4netns gives the
 # namespace internet access; the tunnel exists only inside it, so programs
 # reach NSCC only when run through this script. Run setup.sh once first.
@@ -23,8 +24,13 @@
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")" && pwd)
+# This script by absolute path, for re-running itself: entering the
+# namespace (nsenter -m) moves to its root, where a relative $0 is gone
+SELF=$ROOT/$(basename "$0")
 OPT=$ROOT/opt
 SERVER=${SERVER:-vpn2.nscc.sg}
+# ipsec (IPsec over TCPT) or ssl
+TUNNEL_TYPE=${TUNNEL_TYPE:-ipsec}
 # Kept from the environment when re-run inside the namespace, where id -u is 0
 HOST_UID=${HOST_UID:-$(id -u)} HOST_GID=${HOST_GID:-$(id -g)}
 # Points at the RUN dir of the background VPN while it is up. Named per host,
@@ -69,10 +75,11 @@ inner() {
     # "vpn.sh down" sends TERM
     trap 'kill "$snx" 2>/dev/null' TERM
     echo "Logging in to $SERVER; approve the Duo push on your phone..."
-    # snx-rs brings up snx-tun, then adds its policy rule and the NSCC routes
-    # (table 18000), then rewrites resolv.conf
+    # snx-rs brings up snx-tun, adds the NSCC routes and rewrites resolv.conf,
+    # then logs "Tunnel connected" (SSL and IPsec alike; only SSL adds a
+    # policy rule for table 18000)
     for _ in $(seq 180); do
-        ip rule | grep -q 'lookup 18000' && break
+        tunnel_up && break
         if ! kill -0 "$snx" 2>/dev/null; then
             echo "snx-rs exited before the tunnel came up:" >&2
             cat "$RUN/snx-rs.log" >&2
@@ -80,7 +87,7 @@ inner() {
         fi
         sleep 1
     done
-    if ! ip rule | grep -q 'lookup 18000'; then
+    if ! tunnel_up; then
         echo "Timed out waiting for the tunnel:" >&2
         cat "$RUN/snx-rs.log" >&2
         exit 1
@@ -89,7 +96,8 @@ inner() {
     # snx-rs has read its config; the password need not stay on disk
     rm -f "$RUN/snx-rs.conf"
     ip -brief addr show dev snx-tun
-    echo "NSCC routes: $(ip route show table 18000 | awk '{print $1}' | xargs)"
+    echo "NSCC routes: $(ip route show table all dev snx-tun \
+        | awk '$1 !~ /^(local|broadcast|multicast|fe80)/ {print $1}' | sort -u | xargs)"
 
     if [ "${1:-}" = __daemon ]; then
         touch "$RUN/connected"
@@ -121,6 +129,10 @@ inner() {
     fi
     kill "$snx" 2>/dev/null || true
     wait "$snx" 2>/dev/null || true
+}
+
+tunnel_up() {
+    grep -q 'Tunnel connected' "$RUN/snx-rs.log" 2>/dev/null
 }
 
 # A proxy on the host's 127.0.0.1 is unreachable from the namespace, and VPN
@@ -165,7 +177,21 @@ join() {
     if [ $# -eq 0 ]; then
         set -- env PS1='(nscc-vpn) \u@\h:\w\$ ' bash --norc -i
     fi
-    exec nsenter -t "$pid" -U -m -n -p --preserve-credentials "$0" __as_user "$@"
+    # --wd: keep the caller's directory, which entering the mount namespace
+    # would otherwise reset to /
+    exec nsenter -t "$pid" -U -m -n -p --preserve-credentials --wd="$PWD" \
+        "$SELF" __as_user "$@"
+}
+
+# The SSL tunnel logs in but drops after minutes, or passes no traffic (see
+# the README), so IPsec over TCPT is the default; TUNNEL_TYPE=ssl
+# brings the old tunnel back
+tunnel_conf() {
+    if [ "$TUNNEL_TYPE" = ssl ]; then
+        echo tunnel-type=ssl
+    else
+        printf '%s\n' tunnel-type=ipsec transport-type=tcpt use-internal-gateway-ip=true
+    fi
 }
 
 read_credentials() {
@@ -185,7 +211,7 @@ read_credentials() {
         cat >"$RUN/snx-rs.conf" <<EOF
 server-name=$SERVER
 login-type=vpn_DUO_LDAP
-tunnel-type=ssl
+$(tunnel_conf)
 user-name=$user
 password=$(printf %s "$pass" | base64 -w0)
 ca-cert=$OPT/gs2018.pem
@@ -222,7 +248,7 @@ launch() {
     # /dev/null, which would end the shell (and ssh sessions) at once
     unshare --user --map-root-user --net --mount --pid --fork --kill-child \
         bash -c 'while [ ! -e "$RUN/ready" ]; do sleep 0.1; done; exec "$@"' \
-        _ "$0" __inner "$@" <&0 &
+        _ "$SELF" __inner "$@" <&0 &
     local unshare_pid=$!
 
     # The forked child (pid 1 in the namespace) is the target for slirp4netns
@@ -261,7 +287,7 @@ up() {
     read_credentials
     echo "$RUN" >"$STATE"
     # setsid: the VPN outlives this terminal
-    setsid "$0" __launch __daemon </dev/null >"$RUN/vpn.log" 2>&1 &
+    setsid "$SELF" __launch __daemon </dev/null >"$RUN/vpn.log" 2>&1 &
     local launcher=$!
     trap 'down >/dev/null; exit 130' INT
     echo "Logging in to $SERVER; approve the Duo push on your phone..."

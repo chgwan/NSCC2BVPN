@@ -13,7 +13,7 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")" && pwd)
 OPT=$ROOT/opt
 SERVER=${SERVER:-vpn2.nscc.sg}
-SNXRS_VERSION=${SNXRS_VERSION:-v6.4.1}
+SNXRS_VERSION=${SNXRS_VERSION:-v6.7.1}
 
 mkdir -p "$OPT"/{dl,snx-rs,glibc}
 cd "$OPT/dl"
@@ -30,7 +30,7 @@ dnf download -q --releasever=9 --arch=x86_64 --nogpgcheck --repo=rocky9 \
 mkdir -p "$ROOT/logs"
 tmp=$(mktemp -d "$ROOT/logs/setup.XXXX")
 (cd "$tmp" && rpm2cpio "$OPT"/dl/glibc-2.*.rpm | cpio -idm --quiet)
-cp "$tmp"/usr/lib64/{ld-linux-x86-64.so.2,libc.so.6,libm.so.6} "$OPT/glibc/"
+cp "$tmp"/usr/lib64/{ld-linux-x86-64.so.2,libc.so.6,libm.so.6,libpthread.so.0,libdl.so.2} "$OPT/glibc/"
 rm -rf "$tmp"
 
 echo "== slirp4netns (EL8 RPMs, unpacked; not installed on every node)"

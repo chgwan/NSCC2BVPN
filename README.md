@@ -185,7 +185,10 @@ which it acts as root without being root on the host. Inside:
 
 1. `slirp4netns` gives the namespace internet access through the host.
 2. `snx-rs` logs in to `vpn2.nscc.sg` (username, password, Duo) and creates
-   the `snx-tun` tunnel with routes to NSCC's networks.
+   the `snx-tun` tunnel with routes to NSCC's networks. The tunnel is IPsec
+   over TCPT, since after NSCC's maintenance on 2026-12-07 vpn2's SSL
+   tunnel drops after minutes or passes no traffic;
+   `TUNNEL_TYPE=ssl ./vpn.sh up` brings back the SSL tunnel.
 3. Programs started through `vpn.sh` (or joined with `nsenter`) see the
    tunnel; programs outside the namespace do not.
 
@@ -209,8 +212,8 @@ Rocky 9 next to it, used only by snx-rs.
 
 | Component | Source | Why |
 |---|---|---|
-| snx-rs v6.4.1 | GitHub release `ancwrd1/snx-rs` | The VPN client |
-| glibc 2.34 | Rocky 9 BaseOS RPM | snx-rs needs glibc >= 2.34; EL8 has 2.28 |
+| snx-rs v6.7.1 | GitHub release `ancwrd1/snx-rs` | The VPN client; 6.7 adds `use-internal-gateway-ip`, which IPsec on vpn2 needs |
+| glibc 2.34 | Rocky 9 BaseOS RPM | snx-rs needs glibc >= 2.34 (with `libpthread` and `libdl`); EL8 has 2.28 |
 | slirp4netns 1.2.3 + libslirp 4.4.0 | EL8 RPMs | Internet access for the namespace; the host's copy is used when installed |
 | GlobalSign RSA OV SSL CA 2018 | `secure.globalsign.com` | Intermediate certificate the gateway does not send |
 
